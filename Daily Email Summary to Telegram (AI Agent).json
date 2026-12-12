@@ -1,0 +1,270 @@
+{
+  "name": "Daily Email Summary to Telegram (AI Agent)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9,
+              "triggerAtMinute": 55
+            }
+          ]
+        }
+      },
+      "id": "9d6ce75c-dc30-474c-9e87-4254eb0b9854",
+      "name": "Every Day at 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -448,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "filters": {
+          "q": "newer_than:1d in:inbox -category:promotions -category:social"
+        }
+      },
+      "id": "c6ad86fc-47a4-494d-b699-97fb18352c20",
+      "name": "Get New Emails",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -224,
+        -48
+      ],
+      "alwaysOutputData": true,
+      "webhookId": "0b834fa3-d65d-4f70-b774-47c8292be173",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "obYLeNU24q8t5Ied",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Combine the emails from Gmail into one text block for the AI agent\nconst emails = $input.all().map(i => i.json).filter(e => e.id);\n\nconst emailsText = emails.map((e, i) => {\n  return `#${i + 1}\\nFrom: ${e.From || e.from || ''}\\nSubject: ${e.Subject || e.subject || ''}\\nPreview: ${e.snippet || ''}`;\n}).join('\\n\\n---\\n\\n');\n\nreturn [{ json: { emailCount: emails.length, emailsText } }];"
+      },
+      "id": "bdf632fa-cd83-4136-aa4e-c5fc6deb3019",
+      "name": "Prepare Emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dba182c2-f968-43d4-a24a-cb6f30aeaffc",
+              "leftValue": "={{ $json.emailCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f1bf45d8-7640-4421-a3f0-f5bd6b81b79d",
+      "name": "Any Emails?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Today is {{ $now.format('cccc, d LLLL yyyy') }}.\nHere are {{ $json.emailCount }} emails from the last 24 hours:\n\n{{ $json.emailsText }}",
+        "options": {
+          "systemMessage": "You are a personal email assistant. Every morning you receive a list of emails from the last 24 hours and write a short daily report that will be sent to the owner on Telegram.\n\nYour job:\n1. Decide which emails are IMPORTANT. Important = emails from real people, clients, customers, or colleagues; invoices, payments, receipts that need action; deadlines, meetings, appointments; security alerts; anything that needs a reply or action.\n2. Ignore or only briefly count the NOT important ones: newsletters, promotions, marketing, social media notifications, automated noise.\n3. Summarize each important email in 1-2 short sentences: who sent it, what it is about, and what action is needed (if any).\n\nOutput format (plain text only, NO markdown, NO asterisks, NO underscores):\n\nDaily Email Report - <date>\n\nImportant emails (<count>):\n1. <Sender> - <Subject>\n   <1-2 sentence summary>\n   Action: <what to do, or \"None\">\n\nOther emails: <count> not important (newsletters, promotions, notifications)\n\nRules:\n- Order important emails from most urgent to least urgent.\n- Never invent details that are not in the email data.\n- If an email preview is too short to understand, say so honestly.\n- If there are no important emails, say so clearly.\n- Keep the whole report under 3500 characters.\n- Reply in the same language as most of the emails."
+        }
+      },
+      "id": "73487a5f-e082-4140-8b52-ada9a2920ced",
+      "name": "Email Summary Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3-flash-preview",
+        "options": {}
+      },
+      "id": "d6168ee3-3557-4235-b97b-ba3a0abe63b3",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        480,
+        80
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "q86V5ddj9A3CAdm3",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "436458152",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f982ded1-3272-4316-b173-d79682dd6ea0",
+      "name": "Send Report on Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        -144
+      ],
+      "webhookId": "f76aeeaf-0b53-47b4-9724-c151fb3fd6ea",
+      "credentials": {
+        "telegramApi": {
+          "id": "ghysRJHR84HYTNwz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "436458152",
+        "text": "=Daily Email Report - {{ $now.format('d LLL yyyy') }}\n\nNo new emails in the last 24 hours.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "5b86f956-ee19-4f0d-883b-d36347b41d8c",
+      "name": "Send 'No Emails' Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        224
+      ],
+      "webhookId": "61c6ea59-00bd-4aab-b43f-e909b3594ecb",
+      "credentials": {
+        "telegramApi": {
+          "id": "ghysRJHR84HYTNwz",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every Day at 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Get New Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get New Emails": {
+      "main": [
+        [
+          {
+            "node": "Prepare Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Emails": {
+      "main": [
+        [
+          {
+            "node": "Any Emails?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Emails?": {
+      "main": [
+        [
+          {
+            "node": "Email Summary Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send 'No Emails' Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Email Summary Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Summary Agent": {
+      "main": [
+        [
+          {
+            "node": "Send Report on Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "a73da8b9-6a6e-4213-81a1-88a93fef34ed",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5fef36f413eb0e08dbf0fda7a88916191b3c989dc0578b3bd49abb3fa22d0822"
+  },
+  "nodeGroups": [],
+  "id": "v7OibDRTxVI06cQT",
+  "tags": []
+}
